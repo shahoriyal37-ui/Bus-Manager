@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Bus Manager</title>
+<style>
+:root{
+ --bg:#f5f7fb;--card:#fff;--text:#0f172a;--muted:#64748b;
+ --primary:#2563eb;--primary2:#1d4ed8;--border:#e2e8f0;
+ --danger:#dc2626;--success:#16a34a;--warning:#d97706;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,"Noto Sans Bengali",sans-serif}
+.header{background:#0f172a;color:#fff;padding:22px 18px 26px}
+.header-inner{max-width:920px;margin:auto}
+.title{font-size:25px;font-weight:800;margin:0 0 6px}
+.subtitle{font-size:13px;color:#cbd5e1}
+.container{max-width:920px;margin:auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:18px;margin-bottom:16px;box-shadow:0 5px 18px rgba(15,23,42,.05)}
+.section-title{font-size:18px;font-weight:800;margin:0 0 14px}
+label{font-size:13px;font-weight:700;color:#475569;display:block;margin:0 0 6px}
+input,textarea{width:100%;border:1px solid #cbd5e1;background:#fff;border-radius:11px;padding:13px 14px;font-size:15px;outline:none;margin-bottom:12px}
+input:focus,textarea:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(37,99,235,.10)}
+textarea{min-height:80px;resize:vertical}
+.btn{border:0;border-radius:11px;padding:12px 15px;font-size:14px;font-weight:700;cursor:pointer}
+.btn-primary{background:var(--primary);color:white;width:100%}
+.btn-primary:active{background:var(--primary2)}
+.btn-light{background:#eef2f7;color:#334155}
+.search-row{display:flex;gap:8px}
+.search-row input{margin:0;flex:1}
+.search-btn{background:var(--primary);color:#fff;min-width:85px}
+.result-head{display:flex;justify-content:space-between;align-items:center;margin:16px 2px 8px}
+.count{font-size:13px;color:var(--muted)}
+.bus-card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:16px;margin-top:10px}
+.bus-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.bus-name{font-size:19px;font-weight:800;margin:0 0 10px}
+.badge{font-size:11px;background:#eff6ff;color:#1d4ed8;padding:5px 8px;border-radius:999px;font-weight:800;white-space:nowrap}
+.info{display:flex;gap:10px;margin:9px 0;font-size:14px}
+.icon{width:22px}
+.value{flex:1;color:#334155}
+.actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.call{background:#dcfce7;color:#166534}.edit{background:#fef3c7;color:#92400e}.delete{background:#fee2e2;color:#991b1b}
+.empty{text-align:center;padding:28px 12px;color:var(--muted)}
+.empty-icon{font-size:34px;margin-bottom:8px}
+.hidden{display:none}
+@media(max-width:520px){
+ .container{padding:12px}.card{padding:15px}.search-row{flex-direction:column}.search-btn{width:100%}
+ .title{font-size:22px}.info{font-size:13px}
+}
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-inner">
+    <div class="title">🚌 Bus Manager</div>
+    <div class="subtitle">Bus name অথবা manager number দিয়ে দ্রুত তথ্য খুঁজুন</div>
+  </div>
+</header>
+
+<main class="container">
+
+<section class="card">
+  <h2 class="section-title">➕ নতুন Bus যোগ করুন</h2>
+
+  <label>Bus Name</label>
+  <input id="busName" placeholder="যেমন: Green Line">
+
+  <label>ভাড়া (টাকা)</label>
+  <input id="fare" type="number" inputmode="numeric" placeholder="যেমন: 650">
+
+  <label>রওনা দেওয়ার সময়</label>
+  <input id="departure" placeholder="যেমন: রাত ৮:৩০">
+
+  <label>Bus Manager Number</label>
+  <input id="managerNumber" type="tel" inputmode="tel" placeholder="যেমন: 017XXXXXXXX">
+
+  <label>Extra Note</label>
+  <textarea id="note" placeholder="Route / counter / অন্য কোনো তথ্য"></textarea>
+
+  <button id="saveBtn" class="btn btn-primary" onclick="saveBus()">💾 Save Bus</button>
+</section>
+
+<section class="card">
+  <h2 class="section-title">🔎 Bus Search</h2>
+
+  <div class="search-row">
+    <input id="searchInput" placeholder="Bus name বা number লিখুন..." onkeydown="if(event.key==='Enter') searchBus()">
+    <button class="btn search-btn" onclick="searchBus()">Search</button>
+  </div>
+
+  <div id="resultHead" class="result-head hidden">
+    <span id="resultText" class="count"></span>
+    <button class="btn btn-light" onclick="clearSearch()">Clear</button>
+  </div>
+
+  <div id="results">
+    <div class="empty">
+      <div class="empty-icon">🔍</div>
+      <div>Search box-এ Bus Name অথবা Manager Number লিখুন</div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+let buses = JSON.parse(localStorage.getItem("buses") || "[]");
+let editIndex = -1;
+
+const $ = id => document.getElementById(id);
+
+function normalize(v){
+  return String(v || "").toLowerCase().replace(/[\s\-().]/g,"");
+}
+
+function escapeHtml(v){
+  return String(v ?? "").replace(/[&<>"']/g,m=>({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
+  }[m]));
+}
+
+function save(){
+  localStorage.setItem("buses",JSON.stringify(buses));
+}
+
+function saveBus(){
+  const data = {
+    busName:$("busName").value.trim(),
+    fare:$("fare").value.trim(),
+    departure:$("departure").value.trim(),
+    managerNumber:$("managerNumber").value.trim(),
+    note:$("note").value.trim()
+  };
+
+  if(!data.busName || !data.fare || !data.departure || !data.managerNumber){
+    alert("Bus Name, ভাড়া, সময় এবং Manager Number অবশ্যই দিতে হবে।");
+    return;
+  }
+
+  if(editIndex >= 0){
+    buses[editIndex] = data;
+    editIndex = -1;
+    $("saveBtn").textContent = "💾 Save Bus";
+  }else{
+    buses.push(data);
+  }
+
+  save();
+  clearForm();
+  clearSearch();
+  alert("Bus information saved successfully!");
+}
+
+function searchBus(){
+  const q = $("searchInput").value.trim();
+
+  if(!q){
+    showSearchMessage("কিছু লিখে Search করুন।");
+    return;
+  }
+
+  const nq = normalize(q);
+
+  // ONLY matching buses are shown.
+  // Exact name/number gets priority, then partial matches.
+  const matches = buses
+    .map((bus,index)=>({bus,index}))
+    .filter(x =>
+      normalize(x.bus.busName).includes(nq) ||
+      normalize(x.bus.managerNumber).includes(nq)
+    )
+    .sort((a,b)=>{
+      const ae = normalize(a.bus.busName) === nq || normalize(a.bus.managerNumber) === nq;
+      const be = normalize(b.bus.busName) === nq || normalize(b.bus.managerNumber) === nq;
+      return Number(be)-Number(ae);
+    });
+
+  $("resultHead").classList.remove("hidden");
+  $("resultText").textContent =
+    matches.length ? `${matches.length}টি matching bus পাওয়া গেছে` : "কোনো matching bus পাওয়া যায়নি";
+
+  render(matches);
+}
+
+function render(items){
+  const r = $("results");
+
+  if(!items.length){
+    r.innerHTML = `<div class="empty">
+      <div class="empty-icon">😕</div>
+      <div>এই search-এর সাথে কোনো Bus মেলেনি</div>
+    </div>`;
+    return;
+  }
+
+  r.innerHTML = items.map(({bus,index}) => `
+    <article class="bus-card">
+      <div class="bus-top">
+        <div class="bus-name">🚌 ${escapeHtml(bus.busName)}</div>
+        <div class="badge">BUS</div>
+      </div>
+
+      <div class="info"><div class="icon">💰</div><div class="value"><b>ভাড়া:</b> ${escapeHtml(bus.fare)} টাকা</div></div>
+      <div class="info"><div class="icon">⏰</div><div class="value"><b>রওনা:</b> ${escapeHtml(bus.departure)}</div></div>
+      <div class="info"><div class="icon">📞</div><div class="value"><b>Manager:</b> ${escapeHtml(bus.managerNumber)}</div></div>
+      <div class="info"><div class="icon">📝</div><div class="value"><b>Note:</b> ${escapeHtml(bus.note || "কোনো Note নেই")}</div></div>
+
+      <div class="actions">
+        <button class="btn call" onclick="callManager(${index})">📞 Call</button>
+        <button class="btn edit" onclick="editBus(${index})">✏️ Edit</button>
+        <button class="btn delete" onclick="deleteBus(${index})">🗑️ Delete</button>
+      </div>
+    </article>
+  `).join("");
+}
+
+function clearSearch(){
+  $("searchInput").value = "";
+  $("resultHead").classList.add("hidden");
+  $("results").innerHTML = `<div class="empty">
+    <div class="empty-icon">🔍</div>
+    <div>Search box-এ Bus Name অথবা Manager Number লিখুন</div>
+  </div>`;
+}
+
+function showSearchMessage(msg){
+  $("resultHead").classList.remove("hidden");
+  $("resultText").textContent = "";
+  $("results").innerHTML = `<div class="empty">${escapeHtml(msg)}</div>`;
+}
+
+function editBus(index){
+  const b = buses[index];
+  $("busName").value = b.busName;
+  $("fare").value = b.fare;
+  $("departure").value = b.departure;
+  $("managerNumber").value = b.managerNumber;
+  $("note").value = b.note;
+
+  editIndex = index;
+  $("saveBtn").textContent = "✏️ Update Bus";
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+function deleteBus(index){
+  if(!confirm("এই Bus information delete করবেন?")) return;
+
+  buses.splice(index,1);
+  save();
+
+  if($("searchInput").value.trim()) searchBus();
+  else clearSearch();
+}
+
+function callManager(index){
+  const number = buses[index].managerNumber;
+  window.location.href = "tel:" + number;
+}
+
+function clearForm(){
+  $("busName").value="";
+  $("fare").value="";
+  $("departure").value="";
+  $("managerNumber").value="";
+  $("note").value="";
+}
+
+</script>
+</body>
+</html>
